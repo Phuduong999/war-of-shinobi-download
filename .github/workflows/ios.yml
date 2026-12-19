@@ -1,0 +1,33 @@
+name: iOS app
+# Unsigned IPA (users sign it themselves) + a run on the iPhone simulator with screenshots.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['ios/**', '.github/workflows/ios.yml']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 30
+    env: { GH_TOKEN: '${{ github.token }}', BUILD_NO: '${{ github.run_number }}' }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - run: bash ios/build.sh iphoneos "$PWD/out/dev"
+      - run: bash ios/build.sh iphonesimulator "$PWD/out/sim"
+      - name: Simulator
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -I -c "import json,sys;d=json.load(sys.stdin)['devices'];print([x['udid'] for k in sorted(d) if 'iOS' in k for x in d[k] if 'iPhone' in x['name'] and 'Pro' in x['name']][-1])")
+          xcrun simctl boot "$UDID"; xcrun simctl bootstatus "$UDID" -b >/dev/null
+          xcrun simctl install "$UDID" out/sim/WarOfShinobi.app
+          xcrun simctl launch "$UDID" store.warofshinobi.game
+          mkdir -p shots
+          for t in 8 45 45 60; do sleep $t; i=$((${i:-0}+1)); xcrun simctl io "$UDID" screenshot "shots/$i.png" >/dev/null; done
+          xcrun simctl terminate "$UDID" store.warofshinobi.game; sleep 2
+          xcrun simctl launch "$UDID" store.warofshinobi.game; sleep 40; xcrun simctl io "$UDID" screenshot shots/5-relaunch.png >/dev/null
+          xcrun simctl spawn "$UDID" launchctl list | grep -i warofshinobi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: ios, path: "shots/*\nout/dev/WarOfShinobi.ipa", retention-days: 7 }
