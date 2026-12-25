@@ -1,0 +1,25 @@
+[package]
+name = "wos-pc"
+version = "1.0.0"
+description = "War Of Shinobi PC client (Tauri v2 shell on the browser version)"
+edition = "2021"
+
+[lib]
+name = "wos_pc_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tokio = { version = "1", features = ["time"] }
+tauri-plugin-opener = "2"
+tauri-plugin-updater = "2"
+tauri-plugin-dialog = "2"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = 3
+strip = true

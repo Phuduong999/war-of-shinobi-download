@@ -1,0 +1,13 @@
+{
+  "name": "wos-pc",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "tauri": "tauri",
+    "assemble": "tools/assemble.sh",
+    "dev-web": "node tools/devserver.mjs 18990"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "^2"
+  }
+}

@@ -1,0 +1,42 @@
+name: PC app
+# Windows installer of the PC client (a window on the browser version, no game files inside) + smoke test.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['pc/**', '.github/workflows/pc.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env: { WOS_SERVER: warofshinobi.store }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 20 }
+      - uses: actions/cache@v4
+        with: { path: "~/.cargo/registry\npc/src-tauri/target", key: "pc-${{ hashFiles('pc/src-tauri/Cargo.toml') }}" }
+      - working-directory: pc
+        run: |
+          npm ci
+          npx tauri build --bundles nsis
+      - uses: actions/upload-artifact@v4
+        with: { name: pc, path: "pc/src-tauri/target/release/bundle/nsis/*.exe", retention-days: 7 }
+      - name: Smoke test (silent install, the window must reach the game page and boot cocos)
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem pc/src-tauri/target/release/bundle/nsis/*.exe | Select-Object -First 1
+          Start-Process $setup.FullName -ArgumentList '/S' -Wait
+          $app = Get-ChildItem -Recurse -Filter wos-pc.exe "$env:LOCALAPPDATA","$env:ProgramFiles" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $app) { throw "installed wos-pc.exe not found" }
+          if (Get-ChildItem -Recurse -File $app.DirectoryName -Include *.js,*.png,*.json) { throw "game files inside the installer" }
+          $env:WOS_NO_UPDATE = '1'; $env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9333'
+          $p = Start-Process $app.FullName -PassThru
+          Start-Sleep -Seconds 25
+          $t = Invoke-RestMethod http://127.0.0.1:9333/json
+          Stop-Process -Id $p.Id -Force
+          $t | ForEach-Object { $_.url + ' | ' + $_.title }
+          if (-not ($t | Where-Object { $_.url -like "https://$env:WOS_SERVER/play/*" })) { throw "smoke test failed" }
